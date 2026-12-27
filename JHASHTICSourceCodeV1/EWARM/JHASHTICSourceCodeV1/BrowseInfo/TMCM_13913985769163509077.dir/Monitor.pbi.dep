@@ -7,6 +7,9 @@ E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\JHASHTICSour
   C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\DLib_Defaults.h \
   C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\DLib_Config_Full.h \
   C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\DLib_Product.h \
+  C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\stdlib.h \
+  C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\ysizet.h \
+  C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\DLib_Product_stdlib.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\CustomErrors.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\SensorSnapshot.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Inc\regular_conversion_manager.h \
@@ -28,7 +31,6 @@ E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\JHASHTICSour
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_def.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\STM32G4xx_HAL_Driver\Inc\Legacy\stm32_hal_legacy.h \
   C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\stddef.h \
-  C:\Program\ Files\IAR\ Systems\Embedded\ Workbench\ 9.2\arm\inc\c\ysizet.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_rcc_ex.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_gpio.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_gpio_ex.h \
@@ -127,6 +129,7 @@ E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\JHASHTICSour
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Inc\power_stage_parameters.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Inc\mc_api.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FaultRegister.h \
+  E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FastCANLink.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\SensorSnapshot.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FaultRegister.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\CustomErrors.h

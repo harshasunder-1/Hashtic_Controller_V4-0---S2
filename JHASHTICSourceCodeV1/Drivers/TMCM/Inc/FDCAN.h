@@ -1,6 +1,8 @@
 #ifndef FDCAN_FDCAN_H_
 #define FDCAN_FDCAN_H_
 
+
+#include <stdbool.h>
 #include "stm32g4xx_hal.h"
 #include "CustomErrors.h"
 #include "MotorController.h"
@@ -31,6 +33,60 @@
 #define RESET_TMCM 8
 
 #define CC_DATA_IP 3
+
+// RING BUFFER FOR SLOW transmissions 
+typedef struct { 
+  uint32_t identifier;
+  uint8_t data[8]; 
+  uint8_t dlc; 
+}SlowCANData_t;
+
+
+typedef struct { 
+  SlowCANData_t slots[FDCAN_RX_RING_SIZE]; 
+  volatile uint8_t head; // Written by ISR
+  volatile uint8_t tail; // Written by Main Loop
+  volatile uint16_t overflowCount; 
+  uint8_t rxRingBufferFlushRequested;
+  uint8_t msgLost;
+} FDCAN_RxRing_t;
+
+//ping pong overwriting buffer for primary -secondary link
+
+typedef struct {
+    uint32_t identifier;
+    uint8_t  dlc;
+    uint8_t  data[8];
+    uint32_t rxTickMs;      // HAL_GetTick() at reception (for comms-timeout check)
+} FastCANData_t;
+
+typedef struct {
+    FastCANData_t       buf[2];
+    volatile uint8_t  activeIdx;     // 0 or 1 — index of the latest complete slot
+    volatile uint32_t rxSeq;         // Increments on every new frame written
+    volatile uint32_t msgLost;       // Hardware RX_FIFO0 message-lost counter
+    volatile uint32_t lastFaultSeen; // Optional: sticky latch if a fault arrives mid-ms
+    uint16_t overwriteCount;
+} SecRxPingPong_t;
+
+bool NewDataInPingPongBuffer(FastCANData_t *outSlot);
+void ProcessSPSCMailBoxQueue(void);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 typedef struct{

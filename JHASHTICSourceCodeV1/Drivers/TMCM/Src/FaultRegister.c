@@ -2,7 +2,7 @@
 
 
 void FaultReg_Raise(FaultRegister_t *fr, CustomErrors code) {
-    if ((code == NO_FAULTS) || (code > CAN_RESET_WHEN_RUNNING)) {  //== 0 or  > 63
+    if ((code == NO_FAULTS) || (code > 63U)) {  //== 0 or  > 63
         return;
     }
 

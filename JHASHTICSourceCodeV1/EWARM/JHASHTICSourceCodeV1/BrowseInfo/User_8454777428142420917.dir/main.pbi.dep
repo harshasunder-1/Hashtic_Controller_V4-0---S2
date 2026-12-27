@@ -160,4 +160,6 @@ E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\JHASHTICSour
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\Monitor.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\SensorSnapshot.h \
   E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FaultRegister.h \
-  E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FaultRegister.h
+  E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FastCANLink.h \
+  E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FaultRegister.h \
+  E:\Harsha\Hashtic_Controller_V4-0\ -\ S2\JHASHTICSourceCodeV1\EWARM\..\Drivers\TMCM\Inc\FastCANLink.h

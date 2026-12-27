@@ -18,18 +18,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <stdbool.h>
+
 
 
 extern FDCAN_HandleTypeDef hfdcan2;
 extern FOCVars_t FOCVars[1];
-extern continousControlTimer ccT;
-extern Temp t;
-extern logController logC;
 extern stopController stopC;
-extern accelControl accel;
-extern CustomPI pi;
-extern segmentLimits segL;
 extern SecInverter secInverter;
 extern TMCMController tmcmCntrllr;
 
@@ -46,25 +40,7 @@ void Parse_PCM_Commands(uint8_t functionID);
 void Parse_SecondaryInverter_Frames(SecInverter *sI, uint8_t functionID);
 
 /*-----Ring Buffer for FD CAN so that everything can move to the while loop ----*/
-//MOVE THIS TO FDCAN.h
-typedef struct { 
-  uint32_t identifier;
-  uint8_t data[8]; 
-  uint8_t dlc; 
-}FDCAN_RxSlot_t;
-
-
-typedef struct { 
-  FDCAN_RxSlot_t slots[FDCAN_RX_RING_SIZE]; 
-  volatile uint8_t head; // Written by ISR
-  volatile uint8_t tail; // Written by Main Loop
-  volatile uint16_t overflowCount; 
-  uint8_t rxRingBufferFlushRequested;
-  uint8_t msgLost;
-} FDCAN_RxRing_t;
-
 static FDCAN_RxRing_t rxRing = {0}; // static
-
 
 /* this ISR only gets data from the CAN and puts it into the rxRing. Idea is processing that data in the rxRing is in the
 while loop. This is so that modification of some of the structs dont happen parallely, but only sequentially in the while loop
@@ -79,7 +55,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
     FDCAN_RxHeaderTypeDef rxHeader;
     uint8_t rxData[8]={0};
     
-    while (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U){
+    while (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO1) > 0U){
       if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO1, &rxHeader, rxData) == HAL_OK){
         uint8_t head=0,tail=0,nextSlot=0;
         
@@ -91,7 +67,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
         
         if (nextSlot != tail){
           rxRing.slots[head].identifier = rxHeader.Identifier;
-          uint8_t dlc = (uint8_t)(rxHeader.DataLength & 0x0FU);
+          uint8_t dlc = (uint8_t)((rxHeader.DataLength >> 16) & 0x0FU);
           if (dlc > 8U) { dlc = 8U; }
           rxRing.slots[head].dlc = dlc;
           memcpy(rxRing.slots[head].data,rxData,8); // dest,source,no of bytes
@@ -115,7 +91,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 
 /* this function sits in the while Loop */
-void ProcessRxCANQueue(void){
+void ProcessSPSCMailBoxQueue(void){
     uint8_t head=0,tail = 0;
     head = rxRing.head; // head is next free slot. 
     tail = rxRing.tail;
@@ -145,24 +121,7 @@ void ProcessRxCANQueue(void){
 /*------Recieivng fast on Rx FIFO0------------------*/
 // Two buffers which we keep writing one after another into, and we also seperately keep draining in the while loop*/
 
-typedef struct {
-    uint32_t identifier;
-    uint8_t  dlc;
-    uint8_t  data[8];
-    uint32_t rxTickMs;      // HAL_GetTick() at reception (for comms-timeout check)
-} CanRxSlot_t;
-
-typedef struct {
-    CanRxSlot_t       buf[2];
-    volatile uint8_t  activeIdx;     // 0 or 1 — index of the latest complete slot
-    volatile uint32_t rxSeq;         // Increments on every new frame written
-    volatile uint32_t msgLost;       // Hardware RX_FIFO0 message-lost counter
-    volatile uint32_t lastFaultSeen; // Optional: sticky latch if a fault arrives mid-ms
-    uint16_t overwriteCount;
-} SecRxPingPong_t;
-
 static SecRxPingPong_t pingPongRxBuffer = {0};
-
 
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
@@ -180,7 +139,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
             if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rxHeader, rxData) == HAL_OK)
             {
                 uint8_t writeIdx = (uint8_t)(1U - pingPongRxBuffer.activeIdx); // choose the other idx, from the one you last wrote.
-                CanRxSlot_t *slot = &pingPongRxBuffer.buf[writeIdx];
+                FastCANData_t *slot = &pingPongRxBuffer.buf[writeIdx];
 
                 uint8_t dlc = (uint8_t)(rxHeader.DataLength & 0x0FU);
                 if (dlc > 8U) { dlc = 8U; }
@@ -207,7 +166,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 
 //HERE the reading should be faster than writing, so that you can always read before you get overwritten.
 // since there are two buffers though, reading needs to only be more than half as fast as writing.
-bool Primary_ReadSecPingPong(CanRxSlot_t *outSlot)
+bool NewDataInPingPongBuffer(FastCANData_t *outSlot)
 {
     static uint32_t lastSeq = 0U;
 
@@ -397,24 +356,6 @@ void sendSecondaryInverterInitCheck(void)
   FDCAN_QueueTxFrame(frame, FDCAN_DLC_BYTES_1, txData,isCritical);
 }
 
-/*
-CustomErrors CheckCanInputsContinuous_wErrors(CAN_Continuous_Input *s,uint16_t firstSegmentRPM){
-    
-    if ((s->direction != 0xFF) && (s->direction != 0xAA)){
-      return STARTMSG_ERR_POD_DIR_CMD_BAD;
-    }
-    
-    if (firstSegmentRPM <= 400){
-      return STARTMSG_ERR_POD_FIRSTSEGMENT_RPM_LESSTHAN_400;
-    }
-    
-    return NO_FAULTS;
-}
-*/
-
-uint16_t deltaID=0 ;
-int16_t dRPM=0;
-CustomErrors podError,inputError = NO_FAULTS;
 
 // THIS FUNCTION NOW IS CALLED IN THE WHILE LOOP
 void FDCAN_parseForMotor(void){ // This gets toggled inside the interrupt. Whenever a reception happened on the CAN
@@ -498,236 +439,6 @@ void Parse_PCM_Commands(uint8_t functionID){
     
     break;
         
-  case RESET_ALL_VARS: 
-      
-    if (thisInverter.invParams.currentAbsRpm > 5){
-      //Raise a NACK and dont do anything?
-      tmcmCntrllr.pendingPCM_NACK = 1;
-    }else{
-      MC_StopMotor1();   // incase you press precharge when running
-      MC_AcknowledgeFaultMotor1(); // MCSDK faults are cleared
-      
-      hTargetSpeedUserDefined = 0;
-      CircleLimitationState = 0;
-      
-      ccT.timerOnBool = 0;
-      ccT.PCM_timer = 0;
-      
-      DisableEncoderFltChking(&encFlts);
-      ResetEncFaults(&encFlts);
-      abispi.spi_FailCount = 0;
-      abispi.encFaultCounter = 0;
-      abispi.triggerChk = 0;
-      
-      resetLogController(&logC);    
-      zeroAccelerationFFVars(&accel);
-     
-      resetStartSeqParams( &ssq);
-      resetStartSeqErrorState( &ssq);
-               
-      PID_HandleInit(&PIDSpeedHandle_M1);   
-      PID_HandleInit(&PIDIqHandle_M1);
-      PID_HandleInit(&PIDIdHandle_M1);
-      setCustomPIValues(&pi);
-      
-      resetSegmentEmergencyLimits(&segL);
-      resetStopController(&stopC);
-            
-      //do we want to trigger a secondary inverter check? Yes, when we are doing DUAL.
-      resetSecInverterVars(&secInverter);
-      checkIfSecondaryInverterIsReady(1, 0);
-      
-      // But we dont want to cycle through the inv1 epprom loading
-      if (thisInverter.invStateMc.startupOK == 1) {
-        thisInverter.invErrs.errorReason = NO_FAULTS;
-        thisInverter.invErrs.errorVal = 0;
-        thisInverter.invErrs.encoderErr = 0;
-        thisInverter.state = INV_IDLE;
-        
-        resetTMCMController(&tmcmCntrllr); // dont reset if startupOK ==0, cos it has the fault status.
-        
-        // only if we re doing DUAL will we do another CHK of inverter 2
-        tmcmCntrllr.overallControllerState = (tmcmCntrllr.prefRunMode == DUAL_ONLY) ? CHK_INV2 : TMCM_IDLE;
-      } else {
-        thisInverter.state = INV_ERROR;
-        tmcmCntrllr.overallControllerState = TMCM_ERROR;
-      }
-      
-      thisInverter.invStateMc.resetFired = 1;
-      tmcmCntrllr.pendingPCM_ACK = 1;
-      rxRing.rxRingBufferFlushRequested = 1;
-    }
-  
-    break;
-    
-  case SEGMENT_INDICATION:
-    if (stopC.stop_bool == 0){
-        uint8_t segmentid =  ((RxData[1]<<8)|(RxData[0]));
-        if (segmentid != segL.segmentid){  // no duplicate segmentIDs will get processed.
-          segL.segmentid = segmentid;
-          segL.maxSegmentLength =  ((RxData[3]<<8)|(RxData[2]));
-          segL.maxSegmentRPM =  ((RxData[5]<<8)|(RxData[4]));
-          segL.bool_newSegment = 1;
-          if (segL.segmentid == 1){          // so that we have the info we need to check segment breach.
-                segL.firstSegmentReceived = 1;
-          }
-        }
-    }
-    
-    break;
-  
-    
-  case CONTINUOUS_DATA:
-    
-    canContIp.motorAction = RxData[0];
-    canContIp.direction = RxData[1];
-    canContIp.controlQty = ((RxData[3]<<8)|(RxData[2]));
-    canContIp.indexID =  ((RxData[5]<<8)|(RxData[4]));
-    
-    // if we re stopping we dont need to follow data.
-    if (stopC.stop_bool == 1){
-      tmcmCntrllr.pendingPCM_NACK = 1;
-      return;
-    }
-        
-    if (canContIp.motorAction == MOTORON){ 
-      /*check pod state, and inputs, and if both ok, check direction and start torque start seq*/
-        podError = CheckPodState_wErrs(&thisInverter);
-        uint16_t firstSegmentRPM = canContIp.controlQty;
-        inputError = CheckCanInputsContinuous_wErrors(&canContIp,firstSegmentRPM);
-        
-        if (podError == NO_FAULTS && inputError==NO_FAULTS){
-          
-          // decide what direction you need to move based on the msg from the PCM.Here CW rotation is +1, and CCW is -1.
-          //You view the pod from the back and decide the sides.
-          if(canContIp.direction==0xFF){ // REVERSE FROM APP     
-            if (c.positionInPod == LEFT_SIDE){tmcmCntrllr.inputs.motorRotationDir_logical = -1;} // For signFor CW = 1,left side motor needs to rotate counter clockwise.
-            if (c.positionInPod == RIGHT_SIDE){tmcmCntrllr.inputs.motorRotationDir_logical = 1;} // For signFor CW = 1,right side motor needs to rotate clockwise.
-          }
-          else if(canContIp.direction==0xAA){ // FORWARD FROM APP
-            if (c.positionInPod == LEFT_SIDE){tmcmCntrllr.inputs.motorRotationDir_logical = 1;}  // opposite for above
-            if (c.positionInPod == RIGHT_SIDE){tmcmCntrllr.inputs.motorRotationDir_logical = -1;}
-          }
-          
-          tmcmCntrllr.inputs.rampstate = RAMPUP;
-          
-          EnableEncoderFltChking(&encFlts);   
-
-          tmcmCntrllr.pendingPCM_ACK = 1;
-                    
-          //start the StartSeq
-          ssq.PCM_startCommand = 1;
-          tmcmCntrllr.overallControllerState = TMCM_START_SEQ;
-          tmcmCntrllr.trajectory.trajectoryRunning = 1 ; // is made zero only when we come to a complete halt.
-          thisInverter.invStateMc.resetFired = 0; // is this better in tmcmController?
-            
-        }else{
-          tmcmCntrllr.overallControllerState = TMCM_ERROR;
-          if (podError == NO_FAULTS){
-             setControllerErr(&tmcmCntrllr,inputError,0);
-          }else{
-             setControllerErr(&tmcmCntrllr,podError,0);
-          }
-          update_ControllerErr_TypeAndLocation(&tmcmCntrllr,PRIMARY_CONTROLLER,CNTRLLR_CAN_ERR);
-                   
-          //send ack with fault
-          tmcmCntrllr.pendingPCM_NACK = 1;
-          thisInverter.invStateMc.resetFired = 0;
-        }        
-    }
-       
-    else if (canContIp.motorAction == CC_DATA_IP){ 
-      // When we first come in, we have to transition from the start seq mode, and we also need to start 
-      // the timer to keep checking if the intervals btw data is 100ms.
-      // after that first time, we keep checking if inde is incrementing properly and change in rpm requested is within bounds.
-      
-      //gemini pointed out that if you go into tmcmErr and stopC get set in the next loop, and at that time you
-      //get a bad PCM msg, u will loose the orig error and get PCM BAD MSG. instead. so to protect against that
-      if ((tmcmCntrllr.overallControllerState != TMCM_START_SEQ) &&
-          (tmcmCntrllr.overallControllerState != TMCM_RUNNING_SINGLE) &&
-          (tmcmCntrllr.overallControllerState != TMCM_RUNNING_DUAL)){
-            return;}
-    
-      if (ssq.currentState == WAIT_PCM){
-        int16_t dRPM = abs(canContIp.controlQty - thisInverter.invParams.currentAbsRpm);
-        if (dRPM >= 0 && dRPM < 50){ 
-          ssq.PCM_ContinousConnectionMade = 1;
-          
-          //start can interval Timers
-          ccT.PCM_timer = 0;
-          ccT.timerOnBool = 1;
-          
-          tmcmCntrllr.inputs.targetRPM = canContIp.controlQty;
-          tmcmCntrllr.inputs.indexID = canContIp.indexID;
-          
-          int16_t finalTargetSpeed = (tmcmCntrllr.inputs.targetRPM / 6) * tmcmCntrllr.inputs.motorRotationDir_logical;
-          
-          //calculate the acceleration FF we want to apply for the first PCM command
-          calculateAccelerationVars(&tmcmCntrllr, &accel,1); //here idx is always one.
-  
-          //and then make FF active!
-          accel.ffActive = 1;
-          accel.ff_newValue = 1;
-          
-          MC_ProgramSpeedRampMotor1(finalTargetSpeed, 90); //slightly less than 100ms 
-          
-        }else{
-          ssq.PCM_ContinousConnectionMade = -1; // will stop the start sequence with PCM_HANDOVER_BAD_RPM fault 
-        }   
-      } // closes WAIT_PCM
- 
-      else if (ssq.currentState == TRANSITION_DONE){
-        // check if values are good before doing any variable processing
-        uint16_t prevIndexID = tmcmCntrllr.inputs.indexID;
-        uint16_t prevTargetRPM = tmcmCntrllr.inputs.targetRPM;
-        deltaID = (uint16_t)(canContIp.indexID - prevIndexID);
-        
-        dRPM = abs(canContIp.controlQty - prevTargetRPM);
-                        
-        if (deltaID == 0){ 
-            tmcmCntrllr.inputs.staleFrameCount++;
-            if (tmcmCntrllr.inputs.staleFrameCount >= 3){
-               tmcmCntrllr.overallControllerState = TMCM_ERROR;
-               setControllerErr(&tmcmCntrllr,CAN_STALE_FRAMES_WHEN_RUNNING,0);
-               update_ControllerErr_TypeAndLocation(&tmcmCntrllr,PRIMARY_CONTROLLER,CNTRLLR_CAN_ERR);
-               return;
-            }
-            return;
-        }
-        tmcmCntrllr.inputs.staleFrameCount = 0;       
-        if ((deltaID > 0 && deltaID <= 10) && (dRPM>= 0 && dRPM < 75)){ //tried dRPM < 50, and it failed at 1200 rpm @2m/s2
-          
-          ccT.PCM_timer = 0; //reset Timer
-          
-          if (canContIp.controlQty < prevTargetRPM){ //in ramp up till we see a msg where the new value is less than the old value. MOVE THIS elsewhere?
-            tmcmCntrllr.inputs.rampstate = RAMPDOWN;
-          }else if (canContIp.controlQty > prevTargetRPM){
-            tmcmCntrllr.inputs.rampstate = RAMPUP;
-          }else if (canContIp.controlQty == prevTargetRPM){
-            tmcmCntrllr.inputs.rampstate = RAMPSTEADY;
-          }
-          
-          tmcmCntrllr.inputs.targetRPM = canContIp.controlQty;
-          tmcmCntrllr.inputs.indexID = canContIp.indexID;
-          int16_t finalTargetSpeed = (tmcmCntrllr.inputs.targetRPM / 6) * tmcmCntrllr.inputs.motorRotationDir_logical;
-          
-          //calculate the acceleration FF we want to apply for the first PCM command
-          calculateAccelerationVars(&tmcmCntrllr, &accel,deltaID); //here idx is whatever the deltaID is so that acceleration remains within limits even if we skip a msg
-          accel.rampupTime_ms = (uint16_t)(accel.rampupTime_secF * 1000.0f * 0.90f);//if 0.90f is 1.0 then we get no of deltaID*100ms
-          accel.ff_newValue = 1;
-          
-          MC_ProgramSpeedRampMotor1(finalTargetSpeed, accel.rampupTime_ms);
-        }else{   
-          tmcmCntrllr.overallControllerState = TMCM_ERROR;
-          setControllerErr(&tmcmCntrllr,PCM_BAD_CAN_MSG,0);
-          update_ControllerErr_TypeAndLocation(&tmcmCntrllr,PRIMARY_CONTROLLER,CNTRLLR_CAN_ERR);
-        }
-      } // closes else ssq_     
-    } // if data is contIP data
-    
-    break;
-    
-
   default:
     break;
   }

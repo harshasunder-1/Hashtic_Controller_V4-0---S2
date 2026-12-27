@@ -45,6 +45,7 @@
 #include "SensorSnapshot.h"
 #include "Monitor.h"
 #include "FaultRegister.h"
+#include "FastCANLink.h"
 
 /* USER CODE END Includes */
 
@@ -82,6 +83,7 @@ TempFsm_t tempFSM;
 SensorSnapshot_t snap;
 FaultRegister_t faultReg;
 SecMonitorCtx_t monitorConfig;
+PriSecCANLink fastCanLink; 
 
 extern FOCVars_t FOCVars[1];
 extern int16_t hTargetSpeedUserDefined;
@@ -202,6 +204,13 @@ int main(void)
   __HAL_TIM_ENABLE_IT(&htim2, TIM_IT_IERR);
   __HAL_TIM_ENABLE_IT(&htim2, TIM_IT_TERR);
   
+  //Start all structs as 0
+  memset(&faultReg, 0, sizeof(faultReg));
+  memset(&snap, 0, sizeof(snap));
+  memset(&tempFSM, 0, sizeof(tempFSM)); // has to be called bfore first initiADC call.
+  memset(&fastCanLink,0,sizeof(fastCanLink)); 
+  memset(&monitorConfig, 0, sizeof(monitorConfig));
+  
   //set the HW FD CAN Filter
   c.thisInverter = SECONDARY_INVERTER;
   if (c.thisInverter == PRIMARY_INVERTER){ 
@@ -223,10 +232,6 @@ int main(void)
   // Ensure SPI1 CSn idles HIGH before any encoder communication
   HAL_GPIO_WritePin(SPI1_CS_GPIO_Port, SPI1_CS_Pin, GPIO_PIN_SET);
   
-  //Start all structs as 0
-  memset(&faultReg, 0, sizeof(faultReg));
-  memset(&snap, 0, sizeof(snap));
-  memset(&tempFSM, 0, sizeof(tempFSM));
   
   //Handle a watch dog timer reset and come to halt if we re moving when we turn on.
   thisInverter.invStateMc.isWarmReset = checkifWarmReset();
@@ -306,6 +311,8 @@ int main(void)
         MC_StartMotor1();
         HAL_Delay(1000);
         TMCM_SpeedLoop_TurnOff();
+        
+        Sensors_ReadMCSDKFast(&snap);
         if ((MC_GetCurrentFaultsMotor1() | MC_GetOccurredFaultsMotor1()) != 0U) {
               mcsdkErrors = CheckMCSDKHealth(&snap);
               FaultReg_Raise(&faultReg, mcsdkErrors);
@@ -363,10 +370,10 @@ int main(void)
      
     monitorHealthVariables(&snap,&monitorConfig,&faultReg); // step 2a - monitor temp and mcsdk.
     monitorSpeedCurrentRelationship_Secondary(&snap,&monitorConfig,&faultReg);// 2b speed and current faults 
-                                                                              // 2c CAN msgs
+                                                                             
 
-                                                            //3.read CAN msgs.
-    
+    GetFastCANLinkData(&fastCanLink);                                 //3a.read fast CAN msgs.   
+    monitorFastCanLink_Secondary(&fastCanLink,&monitorConfig,&faultReg); //3b. check fast CAN faults
     
   
     /*updateInverterParams(&thisInverter); // so u get live data during a startup fault on the error frame.
@@ -772,7 +779,7 @@ static void MX_FDCAN2_Init(void)
   hfdcan2.Init.DataTimeSeg1 = 1;
   hfdcan2.Init.DataTimeSeg2 = 1;
   hfdcan2.Init.StdFiltersNbr = 0;
-  hfdcan2.Init.ExtFiltersNbr = 1;
+  hfdcan2.Init.ExtFiltersNbr = 2;
   hfdcan2.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
   if (HAL_FDCAN_Init(&hfdcan2) != HAL_OK)
   {

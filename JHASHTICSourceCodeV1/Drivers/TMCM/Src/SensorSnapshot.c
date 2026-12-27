@@ -29,6 +29,10 @@ int CELCIUS_LUT[150] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,
           135,136,137,138,139,140,141,142,143,144,145,146,147,148,149};
 
 int getCelciusValue(int RawADCValue,int ofWhat){
+  if (RawADCValue > 60000){ 
+    return -1;  // if pulled up 
+  }
+  
   if (ofWhat == MOTOR_TEMP){
     for(int i = 0; i < 150; i++){   
       if(RawADCValue > THERMISTOR_LUT_MOTOR[i]){
@@ -84,6 +88,8 @@ static void Sensors_StepTempADC(SensorSnapshot_t *snap, TempFsm_t *fsm) {
                 RCM_RequestUserConv(fsm->motorConvHandle);
                 fsm->convStartTickMs = now;
                 fsm->state = TEMP_FSM_WAIT_MOTOR;
+            }else if (RCM_GetUserConvState() == RCM_USERCONV_EOC){ // if we re not in idle, but in EOC
+              RCM_GetUserConv();  //only drain
             }
             break;
 
@@ -102,6 +108,8 @@ static void Sensors_StepTempADC(SensorSnapshot_t *snap, TempFsm_t *fsm) {
                 RCM_RequestUserConv(fsm->mosfetConvHandle);
                 fsm->convStartTickMs = now;
                 fsm->state = TEMP_FSM_WAIT_MOSFET;
+            }else if (RCM_GetUserConvState() == RCM_USERCONV_EOC){
+              RCM_GetUserConv();
             }
             break;
 

@@ -1641,6 +1641,9 @@
                 <name>$PROJ_DIR$\..\Drivers\TMCM\Src\EncFaults.c</name>
             </file>
             <file>
+                <name>$PROJ_DIR$\..\Drivers\TMCM\Src\FastCanLink.c</name>
+            </file>
+            <file>
                 <name>$PROJ_DIR$\..\Drivers\TMCM\Src\FaultRegister.c</name>
             </file>
             <file>

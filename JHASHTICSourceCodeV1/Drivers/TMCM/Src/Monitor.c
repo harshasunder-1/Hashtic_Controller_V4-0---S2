@@ -3,6 +3,7 @@
 #include "FaultRegister.h"
 #include "CustomErrors.h"
 
+
 CustomErrors mapMCSDKFaultToCustomErrors(uint16_t mcsdkFault){
   if (mcsdkFault == MC_FOC_DURATION){
     return MCSDK_MC_FOC_DURATION;
@@ -84,14 +85,14 @@ void monitorSpeedCurrentRelationship_Secondary(SensorSnapshot_t *snap,SecMonitor
     }
     
   //2.monitor Stall
-  if (snap->absRPM <= 5U && snap->iqRef >=SEC_STALL_IQ_THRESH){
+  uint32_t absIqRef = abs(snap->iqRef);
+  if (snap->absRPM <= 5U && absIqRef >=SEC_STALL_IQ_THRESH){
     if (ctx->stallTimerActive == 0){
       ctx->stallStartMs = HAL_GetTick();
       ctx->stallTimerActive = 1;
     }else{
       uint32_t now = HAL_GetTick();
       if (now - ctx->stallStartMs >= SEC_STALL_TIME_MS){
-        ctx->stallTimerActive = 0;
         FaultReg_Raise(flt,CC_OVC_STALL);
       }
     }
@@ -99,7 +100,26 @@ void monitorSpeedCurrentRelationship_Secondary(SensorSnapshot_t *snap,SecMonitor
     ctx->stallTimerActive = 0;
   }
   
-  //3.Iq when primary command is OFF. - LATER
+}
+
+
+void monitorFastCanLink_Secondary(PriSecCANLink *fastCanLink,SecMonitorCtx_t *ctx,FaultRegister_t *flt){
+  if (fastCanLink->sessionActive){
     
+    if (fastCanLink->badFrameFlag == 1){
+      FaultReg_Raise(flt,PRI_SEC_CAN_BAD_MSG);
+    }
+  
+  
+    if ((HAL_GetTick() - fastCanLink->lastValidRxMs) > SEC_PRI_LINK_TIMEOUT_MS){
+      FaultReg_Raise(flt,PRI_SEC_CAN_TIMEOUT);
+    }
+      
+    if(fastCanLink->staleSeqCount >= SEC_STALE_SEQ_LIMIT){
+      FaultReg_Raise(flt,PRI_SEC_CAN_STALEMSG_THRESH);
+    }
+  }
+    
+
 }
 
